@@ -1,0 +1,47 @@
+# Apollo CAST-1 un-unified firmware: no wifi
+
+esphome:
+  name: "dero-apollo-cast-1-ethernet"
+  project:
+    name: "derobert.CAST-1-Ethernet"
+    version: ${version}
+
+dashboard_import:
+  package_import_url: github://derobert/CAST-1-Ethernet/Integrations/ESPHome/CAST-1-Ethernet.yaml
+  import_full_config: false
+
+packages:
+  core: !include Core.yaml
+
+# Use !remove syntax to hopefully reduce merge conflicts when pulling
+# new upstream. This is wifi stuff + HTTP update stuff (just update with
+# ESPHome)
+script:
+  - id: !remove wifi_recovery_probe
+  - id: !remove wifi_release_radio
+  - id: !remove apply_ota_source
+
+interval:
+  - id: !remove wifi_recovery_interval
+
+globals:
+  - id: !remove ethernet_expected
+  - id: !remove wifi_provisioned
+
+ota:
+  - id: !remove ota_managed
+
+button:
+  - id: !remove update_firmware
+
+select:
+  - id: !remove firmware_channel
+
+text_sensor:
+  - id: !remove network_connection
+
+wifi: !remove
+captive_portal: !remove
+improv_ble: !remove
+improv_serial: !remove
+update: !remove
