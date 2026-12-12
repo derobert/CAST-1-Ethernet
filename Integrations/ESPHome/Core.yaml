@@ -8,7 +8,6 @@ substitutions:
 
 
 packages:
-  wizmote: !include wizmote.yaml
   led_strip: !include led_strip.yaml
 
 esphome:
@@ -31,18 +30,6 @@ esphome:
               - lambda: "return id(runTest);"
             then:
               - lambda: "id(testScript).execute();"
-    # Keep WiFi off when Ethernet is expected, so the fallback hotspot can't
-    # broadcast while Ethernet waits for DHCP
-    # Must run after globals restore (800) and before wifi setup (245)
-    - priority: 600
-      then:
-        - if:
-            condition:
-              lambda: "return id(ethernet_expected);"
-            then:
-              - lambda: |-
-                  id(wifi_1).set_enable_on_boot(false);
-                  id(espnow_component).set_wifi_channel(1);
     # Park the W5500 helper task when no HAT is present, so it stops polling a
     # floating SPI bus and panicking the device every ~100s
     # Must run after ethernet setup (250)
@@ -63,9 +50,6 @@ esphome:
         - text_sensor.template.publish:
             id: apollo_firmware_version
             state: "${version}"
-    - priority: -100
-      then:
-        - script.execute: apply_ota_source
     # Firmware before ESPHome 2026.10 saved volume 0 as muted, and volume no
     # longer clears mute; unmute that once (silent at volume 0)
     - priority: -100
@@ -79,24 +63,6 @@ esphome:
             then:
               - media_player.unmute: external_media_player
         - lambda: "id(zero_volume_mute_fixed) = true;"
-    # Ethernet never came up, so bring WiFi back for rejoin or provisioning
-    - priority: -100
-      then:
-        - if:
-            condition:
-              lambda: "return id(ethernet_expected);"
-            then:
-              - wait_until:
-                  condition:
-                    ethernet.connected:
-                  timeout: 20s
-              - if:
-                  condition:
-                    not:
-                      ethernet.connected:
-                  then:
-                    - lambda: "id(ethernet_expected) = false;"
-                    - wifi.enable:
     - priority: -300
       then:
         - if:
@@ -131,7 +97,6 @@ network:
   id: network_1
   priority:
     - ethernet
-    - wifi
 
 ethernet:
   id: ethernet_1
@@ -143,50 +108,6 @@ ethernet:
   cs_pin: GPIO6
   interrupt_pin: GPIO13
   reset_pin: GPIO21
-  on_connect:
-    # Keep WiFi up alongside Ethernet so Home Assistant's connection to the
-    # WiFi address survives; release it only when WiFi has no network to offer
-    - if:
-        condition:
-          wifi.enabled:
-        then:
-          - if:
-              condition:
-                wifi.ap_active:
-              then:
-                # Fallback hotspot is broadcasting: WiFi has no network.
-                - script.execute: wifi_release_radio
-              else:
-                # WiFi may still be associating at boot, so wait it out
-                # Ends early if the fallback AP starts
-                - wait_until:
-                    condition:
-                      or:
-                        - wifi.connected:
-                        - wifi.ap_active:
-                    timeout: 30s
-                - if:
-                    condition:
-                      wifi.connected:
-                    then:
-                      - lambda: "id(ethernet_expected) = false;"
-                    else:
-                      # Leave WiFi alone if the cable vanished during the wait
-                      - if:
-                          condition:
-                            ethernet.connected:
-                          then:
-                            - script.execute: wifi_release_radio
-        else:
-          # WiFi-silent boot (ethernet_expected): stays off.
-          - lambda: "id(ethernet_expected) = true;"
-    - component.update: update_http_request
-    - component.update: network_connection
-  on_disconnect:
-    # Cable gone, so bring WiFi up to rejoin or open the provisioning hotspot
-    - lambda: "id(ethernet_expected) = false;"
-    - wifi.enable:
-    - component.update: network_connection
 
 wifi:
   id: wifi_1
@@ -441,12 +362,6 @@ text_sensor:
     ip_address:
       name: "Ethernet IP Address"
       id: eth_ip
-      entity_category: "diagnostic"
-
-  - platform: wifi_info
-    ip_address:
-      name: "WiFi IP Address"
-      id: wifi_ip
       entity_category: "diagnostic"
 
   - platform: sendspin
